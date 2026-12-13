@@ -1,6 +1,15 @@
 spring:
   application:
     name: tlias-web-management
+  data:
+    redis:
+      # 只用于部门列表缓存和登录失败计数。Redis 不可用时：部门查询降级到 MySQL，登录按 Fail Closed 拒绝。
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: 0
+      # 命令超时与连接超时都限制为 500ms，避免 Redis 故障时请求线程长时间阻塞。
+      timeout: 500ms
+      connect-timeout: 500ms
 
 # 数据库连接：账号密码一律从环境变量读取，本文件不保存任何真实凭据。
 # DB_PASSWORD 没有默认值，未设置时启动即失败，避免用空密码误连到数据库。
@@ -41,3 +50,6 @@ aliyun:
       endpoint: ${OSS_ENDPOINT:}
       bucketName: ${OSS_BUCKET_NAME:}
       region: ${OSS_REGION:}
+
+
+

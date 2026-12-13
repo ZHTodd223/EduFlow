@@ -11,15 +11,16 @@ import org.example.pojo.*;
 import org.example.service.EmpService;
 import org.example.utils.JwtUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Slf4j
 @Service
@@ -33,6 +34,77 @@ public class EmpServiceImpl implements EmpService {
     private EmpLogMapper empLogMapper;
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
+    @Autowired
+    private StringRedisTemplate redisTemplate;
+
+    private static final String LOGIN_FAIL_PREFIX = "tlias:login:fail:";
+    private static final int MAX_FAIL_COUNT = 5;
+    private static final String FAIL_TTL_SECONDS = "600";
+
+    private static final DefaultRedisScript<Long> LOGIN_FAIL_SCRIPT =
+            new DefaultRedisScript<>();
+
+    static {
+        LOGIN_FAIL_SCRIPT.setLocation(
+                new ClassPathResource("lua/login_fail.lua"));
+
+        LOGIN_FAIL_SCRIPT.setResultType(Long.class);
+    }
+
+    // 1. 检查登录失败次数
+    private void checkLoginLimit(String username) {
+        Long failCount;
+        try {
+            // 查询 Redis
+            String count = redisTemplate.opsForValue().get(LOGIN_FAIL_PREFIX + username);
+            // 如果 Key 不存在，允许继续登录
+            if (count == null) {
+                return;
+            }
+            failCount = Long.valueOf(count);
+        } catch (DataAccessException | NumberFormatException e) {
+            log.error("检查登录失败次数异常, username={}", username, e);
+            throw new EmployeeException("登录服务暂不可用，请稍后再试");
+        }
+
+        // 如果失败次数 >= MAX_FAIL_COUNT，抛出 EmployeeException
+        if (failCount >= MAX_FAIL_COUNT) {
+            throw new EmployeeException("登录失败次数过多，请稍后再试");
+        }
+    }
+
+    // 2. 记录登录失败
+    private void recordLoginFailure(String username) {
+        Long count;
+        try {
+            // 执行 LOGIN_FAIL_SCRIPT，传入 key 和 FAIL_TTL_SECONDS
+            count = redisTemplate.execute(
+                    LOGIN_FAIL_SCRIPT,
+                    List.of(LOGIN_FAIL_PREFIX + username),
+                    FAIL_TTL_SECONDS
+            );
+        } catch (DataAccessException e) {
+            log.error("记录登录失败次数异常, username={}", username, e);
+            throw new EmployeeException("登录服务暂不可用，请稍后再试");
+        }
+
+        // 防御性判断：脚本返回值异常时拒绝登录
+        if (count == null) {
+            log.error("Lua 脚本返回值为 null, username={}", username);
+            throw new EmployeeException("登录服务暂不可用，请稍后再试");
+        }
+    }
+
+    // 3. 清除登录失败记录
+    private void clearLoginFailure(String username) {
+        try {
+            // 删除指定的 Redis Key
+            redisTemplate.delete(LOGIN_FAIL_PREFIX + username);
+        } catch (DataAccessException e) {
+            log.error("清除登录失败记录异常, username={}", username, e);
+            throw new EmployeeException("登录服务暂不可用，请稍后再试");
+        }
+    }
 
     /**
      * 分页查询员工数据
@@ -159,35 +231,60 @@ public class EmpServiceImpl implements EmpService {
 
     }
 
+
+
     @Override
     public LoginInfo login(Emp emp) {
-        // 1. 根据用户名查询员工
-        //    注意：SQL 里只按 username 过滤，因为库里存的是 BCrypt 密文，
-        //    同一个明文每次加密结果都不同，没法再把 password 拼进 where 条件里比对
+
+        // 1. 校验 username 和 password 是否为空
+        if (emp == null
+                || emp.getUsername() == null
+                || emp.getUsername().isBlank()
+                || emp.getPassword() == null
+                || emp.getPassword().isEmpty()) {
+            throw new EmployeeException("用户名或密码为空");
+        }
+
         Emp e = empMapper.selectByUsername(emp);
 
-        // 2. 员工不存在：抛业务异常，由 GlobalExceptionHandler 转成 Result.error 返回前端
-        //    安全提示：这里的提示语和下面的"密码错误"区分开了，方便内部排查。
-        //    如果是对外开放的系统，建议两处统一改成"用户名或密码错误"，
-        //    否则攻击者可以拿提示语判断某个账号是否真实存在（账号枚举攻击）
+        String key;
+
         if (e == null) {
-            throw new EmployeeException("员工不存在");
+            // 账号不存在时没有员工 ID 可用，统一按“去首尾空格 + 小写”归并，
+            // 避免大小写、尾部空格被当成多个不同的计数 Key，把失败次数拆散
+            key = "unknown:" + emp.getUsername().trim().toLowerCase(Locale.ROOT);
+        } else {
+            key = "emp:" + e.getId();
         }
 
-        // 3. 校验密码：matches(用户输入的明文, 数据库里的密文)
-        //    BCrypt 自带盐值，必须用 matches 校验，不能拿 encode 后的结果做 equals 比较
-        if (!passwordEncoder.matches(emp.getPassword(), e.getPassword())) {
-            throw new EmployeeException("密码错误");
+        checkLoginLimit(key);
+
+        // 5. 判断员工是否存在
+        if (e == null) {
+            // 记录登录失败次数
+            recordLoginFailure(key);
+            throw new EmployeeException("用户名或密码错误");
         }
 
-        // 4. 校验通过，生成 JWT 令牌
-        //    日志只记录 id 和用户名：Emp 用了 @Data，toString 会把 password 字段一起打出来，
-        //    直接打印整个对象等于把密码密文写进了日志文件
+        // 6. BCrypt 校验密码
+        if (!passwordEncoder.matches(
+                emp.getPassword(), e.getPassword())) {
+
+            // 记录登录失败次数
+            recordLoginFailure(key);
+            throw new EmployeeException("用户名或密码错误");
+        }
+
+        // 7. 登录成功，清除失败次数
+        clearLoginFailure(key);
+
+        // 8. 保留原有日志、JWT生成及LoginInfo返回逻辑
         log.info("登录成功，员工ID：{}，用户名：{}", e.getId(), e.getUsername());
         Map<String, Object> claims = new HashMap<>();
         claims.put("id", e.getId());
         claims.put("username", e.getUsername());
         String jwt = JwtUtils.generateToken(claims);
         return new LoginInfo(e.getId(), e.getUsername(), e.getName(), jwt);
+
     }
 }

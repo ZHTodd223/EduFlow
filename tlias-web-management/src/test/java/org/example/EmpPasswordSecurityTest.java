@@ -58,6 +58,10 @@ class EmpPasswordSecurityTest {
                 () -> System.getenv().getOrDefault("TLIAS_PWD_TEST_DB_USERNAME", "root"));
         registry.add("spring.datasource.password",
                 () -> System.getenv().getOrDefault("TLIAS_PWD_TEST_DB_PASSWORD", ""));
+        // 登录用例会真实读写 Redis 计数 Key，切到独立测试库（默认 DB 15），
+        // 否则失败计数会写进开发环境的 DB 0，污染真实员工的登录状态
+        registry.add("spring.data.redis.database",
+                () -> System.getenv().getOrDefault("REDIS_TEST_DATABASE", "15"));
     }
 
     @Autowired
