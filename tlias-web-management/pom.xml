@@ -14,8 +14,8 @@
     <groupId>org.example</groupId>
     <artifactId>tlias-web-management</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>tlias-web-management</name>
-    <description>tlias-web-management</description>
+    <name>EduFlow</name>
+    <description>EduFlow 教务与课程管理平台：面向培训机构的教务与课程运营管理系统</description>
 
     <properties>
         <java.version>21</java.version>
