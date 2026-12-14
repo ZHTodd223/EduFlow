@@ -2,8 +2,6 @@
 
 面向培训机构的教务与课程运营管理系统，提供部门、员工、班级、学员管理，以及课程维护、报名退课、报名查询与运营统计。项目采用 Controller → Service → Mapper 三层结构，重点实践数据库事务、并发容量控制、Redis 缓存与登录安全。
 
-本项目由本人在 Tlias 教学项目基础上学习与开发，是用于学习和展示 Java 后端开发能力的个人项目，无真实商业上线或生产性能数据。EduFlow 为对外展示名称；为保持运行兼容，后端模块名、Maven 坐标、启动类、数据库名、Redis Key 及测试环境变量中的原有名称均保留。
-
 项目仓库：[ZHTodd223/EduFlow](https://github.com/ZHTodd223/EduFlow)。
 
 ## 技术栈
@@ -148,3 +146,5 @@ Tests run: 74, Failures: 0, Errors: 0, Skipped: 40
 - Redis 为单机配置，未配置认证、哨兵或集群；部门缓存非强一致，登录依赖 Redis 可用性，登录次数检查仍存在并发竞争窗口。
 - JWT 签名密钥随重启变化，未实现共享密钥或多实例令牌管理。
 - `EnrollmentException` 为受检异常，现有报名事务通过显式 `rollbackFor = Exception.class` 支持回滚，保留现状。
+
+项目来源：基于 Tlias 教学项目学习与开发。
