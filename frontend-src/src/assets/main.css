@@ -1,0 +1,260 @@
+* {
+  margin: 0;
+}
+:root {
+  --el-color-primary: #396bb4;
+  --el-color-primary-light-9: #edf4ff;
+  --el-color-primary-dark-2: #2b5697;
+  --el-color-success: #268673;
+  --el-color-danger: #cf5358;
+  --el-border-radius-base: 6px;
+  --el-text-color-regular: #41516a;
+}
+body {
+  font: 14px/1.55 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  background: #f3f6fa;
+  color: #20324b;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:hover {
+  color: var(--el-color-primary);
+}
+.header,
+.brand,
+.selection,
+.cards a,
+.rank {
+  display: flex;
+  align-items: center;
+}
+.header {
+  background: white;
+  border-bottom: 1px solid #e6ebf2;
+  --el-header-height: 68px;
+  gap: 22px;
+}
+.brand {
+  gap: 11px;
+  color: #295ba6;
+  font-weight: 700;
+  font-size: 24px;
+}
+.brand img {
+  width: 36px;
+}
+.subtitle {
+  border-left: 1px solid #dbe1ee;
+  padding-left: 20px;
+  font-weight: 500;
+  font-size: 16px;
+}
+.right_tool {
+  margin-left: auto;
+  color: #62718b;
+}
+.aside {
+  background: white;
+  height: calc(100vh - 68px);
+  padding: 12px 10px;
+  border-right: 1px solid #e6ebf2;
+}
+.aside .el-menu {
+  border: 0;
+  --el-menu-item-height: 46px;
+  --el-menu-sub-item-height: 42px;
+  --el-menu-text-color: #51627b;
+}
+.aside .el-menu-item,
+.el-sub-menu__title {
+  border-radius: 7px;
+}
+.aside .el-menu-item.is-active {
+  background: #eaf2ff;
+  font-weight: 600;
+}
+.el-main {
+  height: calc(100vh - 68px);
+  padding: 26px;
+}
+.panel {
+  background: white;
+  border: 1px solid #e5ebf2;
+  border-radius: 12px;
+  padding: 26px;
+  box-shadow: 0 3px 12px #24395904;
+}
+h1 {
+  font-size: 22px;
+  margin-bottom: 22px;
+}
+h2 {
+  font-size: 17px;
+  margin: 26px 0 14px;
+}
+small {
+  color: #718198;
+  font-size: 13px;
+  font-weight: 400;
+  margin-left: 10px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.filters .el-form-item {
+  margin-right: 0;
+}
+.filters .el-input,
+.el-form--inline .el-select {
+  width: 160px;
+}
+.filters .add {
+  margin-left: auto;
+  margin-bottom: 18px;
+}
+.el-table {
+  --el-table-header-bg-color: #f3f6fa;
+  --el-table-header-text-color: #4e617b;
+  --el-table-border-color: #e9eef5;
+  --el-table-row-hover-bg-color: #f0f6ff;
+}
+.el-table .el-table__cell {
+  padding: 13px 0;
+}
+.el-table .el-dropdown {
+  margin: 0 12px;
+  vertical-align: middle;
+}
+.el-pagination {
+  margin-top: 22px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.el-dialog {
+  border-radius: 12px;
+  max-width: 95%;
+  margin-top: 6vh;
+}
+.el-dialog .el-select,
+.el-dialog .el-date-editor.el-input {
+  width: 100%;
+}
+.charts,
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.cards {
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 20px;
+}
+.cards a,
+.charts > section {
+  padding: 20px 24px;
+  border-radius: 10px;
+  border: 1px solid #e2e9f2;
+}
+.cards a {
+  gap: 16px;
+  color: #60728b;
+  background: #f8faff;
+}
+.cards a:hover {
+  border-color: #95b5e4;
+}
+.cards strong {
+  display: block;
+  font-size: 26px;
+  color: #20324b;
+}
+.cards .el-icon {
+  background: #e6efff;
+  color: #386ab5;
+  padding: 12px;
+  font-size: 23px;
+  border-radius: 12px;
+}
+.charts > section h2 {
+  margin: 0 0 12px;
+}
+.bar {
+  margin-top: 17px;
+}
+.bar > div:first-child {
+  margin-bottom: 7px;
+}
+.bar b {
+  float: right;
+}
+.rank {
+  min-height: 48px;
+  border-bottom: 1px solid #eff3f8;
+  gap: 14px;
+}
+.rank:last-child {
+  border: none;
+}
+.rank strong {
+  background: #edf3fe;
+  color: #3466ad;
+  border-radius: 6px;
+  width: 26px;
+  text-align: center;
+  line-height: 26px;
+}
+.rank b {
+  margin-left: auto;
+  white-space: nowrap;
+  color: #3466ad;
+}
+.selection {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.selection .el-button {
+  margin: 0;
+}
+@media (max-width: 1080px) {
+  .cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .charts {
+    grid-template-columns: 1fr;
+  }
+  .panel,
+  .el-main {
+    padding: 14px;
+  }
+}
+@media (max-width: 740px) {
+  .subtitle {
+    display: none;
+  }
+  .common-layout .el-container {
+    display: block;
+  }
+  .aside {
+    width: 100%;
+    height: 160px;
+  }
+  .el-main {
+    height: auto;
+  }
+  .cards {
+    grid-template-columns: 1fr;
+  }
+  .header {
+    gap: 6px;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  .right_tool {
+    font-size: 12px;
+  }
+}
