@@ -1,150 +1,136 @@
 # EduFlow · 教务与课程管理平台
 
-面向培训机构的教务与课程运营管理系统，提供部门、员工、班级、学员管理，以及课程维护、报名退课、报名查询与运营统计。项目采用 Controller → Service → Mapper 三层结构，重点实践数据库事务、并发容量控制、Redis 缓存与登录安全。
+EduFlow 面向培训机构的教务管理场景，支持班级与学员管理、课程发布、报名、退课和统计。后端使用 Spring Boot 与 MyBatis，前端使用 Vue 3 与 Element Plus。
 
-项目仓库：[ZHTodd223/EduFlow](https://github.com/ZHTodd223/EduFlow)。
+项目的核心问题是**如何在多人报名时控制课程容量，并让课程人数与报名明细保持一致**。报名和退课由 Spring 事务协调，MySQL 条件更新控制名额，联合唯一索引约束同一学员的重复报名。
 
 ## 技术栈
 
-| 类别 | 实际使用 |
+| 层次 | 技术 |
 | --- | --- |
-| 运行环境 | Java 21、Maven、MySQL 8、Redis 7 |
-| 后端框架 | Spring Boot 3.3.7（Web、AOP、事务管理） |
-| 数据访问 | MyBatis Starter 3.0.4（注解与 XML）、PageHelper 2.1.0 |
-| 缓存 | Spring Data Redis、默认 Lettuce 客户端 |
-| 登录安全 | jjwt 0.11.5（HS256）、BCrypt（仅引入 spring-security-crypto，未使用完整 Spring Security） |
-| 其他 | Lombok、阿里云 OSS SDK 3.18.4 |
-| 测试 | JUnit 5、Mockito、Spring Boot Test、MyBatis Test、独立 MySQL 测试库与真实 Redis |
-| 前端配套 | 已构建静态文件，由 Nginx 托管并反向代理；仓库中不含 Vue 源码 |
+| 后端 | Java 21、Maven、Spring Boot 3.3.7、Spring AOP、Spring 事务 |
+| 数据访问 | MySQL 8、MyBatis Starter 3.0.4、PageHelper 2.1.0 |
+| 缓存与登录限制 | Redis 7、Spring Data Redis、Lua |
+| 身份认证 | JWT（jjwt 0.11.5）、BCrypt（spring-security-crypto） |
+| 前端与部署 | Vue 3、JavaScript、Vite、Vue Router、Element Plus、Axios、Nginx |
+| 文件存储 | 阿里云 OSS SDK 3.18.4 |
+| 测试 | JUnit 5、Mockito、Spring Boot Test、MyBatis Test、Apifox |
 
-## 业务范围
+## 系统展示
 
-| 模块 | 已实现内容 |
+| 教务概览 | 报名与退课 | 课程统计 |
+| --- | --- | --- |
+| [![教务概览与热门课程](docs/screenshots/index.png)](docs/screenshots/index.png) | [![课程学员名单与学员已报课程](docs/screenshots/enrollment.png)](docs/screenshots/enrollment.png) | [![报名人数、热门排行与容量利用率](docs/screenshots/courseReport.png)](docs/screenshots/courseReport.png) |
+
+更多页面：[登录](docs/screenshots/login.png) · [员工统计](docs/screenshots/empReport.png) · [学员统计](docs/screenshots/stuReport.png)
+
+## 核心业务功能
+
+| 模块 | 功能 |
 | --- | --- |
-| 基础教务 | 部门、员工及工作经历、班级、学员的维护与查询；部分列表支持分页 |
-| 课程管理 | 课程增删改查、讲师关联、容量校验、草稿 / 开放报名 / 停止报名状态切换 |
-| 课程报名 | 报名、退课、重复报名校验、按课程查学员、按学员查课程 |
-| 运营统计 | 课程报名人数、容量利用率、热门课程排行，以及员工和学员统计 |
-| 通用能力 | JWT 登录校验、参数与业务异常处理、AOP 操作日志、OSS 文件上传 |
+| 课程管理 | 创建草稿、关联讲师、设置容量、开放或停止报名，按名称、状态和讲师筛选 |
+| 报名管理 | 选择课程和学员进行报名，按课程查看学员或按学员查看课程，通过报名记录退课 |
+| 教务管理 | 班级与学员的条件查询、分页和资料维护，学员违纪扣分 |
+| 组织管理 | 部门、员工和工作经历维护，员工头像上传 |
+| 数据统计 | 课程报名人数、容量利用率、热门课程排行，员工岗位与性别分布、班级人数与学员学历分布 |
+| 登录与日志 | 登录认证、失败次数限制、操作日志记录与分页查询 |
 
-业务接口使用 `Result` 返回 `code`、`msg`、`data`；`code` 为 1 表示成功、0 表示失败。登录为 `POST /login`，其余业务接口通过请求头 `token` 校验 JWT。后端路径保持原样，例如 `/courses`、`/enrollments`、`/students`；Nginx 将前端 `/api` 请求反向代理至本机后端 8080 端口。
+## 系统架构
 
-## 技术实践
+```mermaid
+flowchart LR
+    UI[Vue 3] -->|/api| N[Nginx 或 Vite 开发代理]
+    N --> Web[Spring MVC]
+    Web --> C[Controller]
+    C --> S[Service]
+    S --> M[MyBatis Mapper]
+    M --> DB[(MySQL)]
+    S --> R[(Redis)]
+    C --> OSS[阿里云 OSS]
+    C -.-> A[AOP 操作日志]
+    A --> M
+```
 
-### 课程报名与事务一致性
+代理去掉 `/api` 前缀后将请求转发到后端。客户端通过 `POST /login` 登录，后续业务请求在 `token` 请求头携带 JWT。业务响应统一使用 `code`、`msg`、`data`，未通过身份校验时返回 HTTP 401。
 
-- `EnrollmentServiceImpl` 的报名和退课方法使用 `@Transactional(rollbackFor = Exception.class)`，将课程人数变更与报名记录写入或删除放在同一事务内。报名插入失败、退课删除失败或更新影响行数异常时抛出异常并回滚。
-- 报名前校验课程、学员、开放状态、重复报名与剩余容量；实际占位通过数据库条件更新完成：只有 `status = 1 AND enrolled_count < capacity` 时才增加人数，并检查影响行数，避免并发请求仅依赖先查后改造成超额报名。
-- 退课仅在 `enrolled_count > 0` 时减少人数；修改课程容量时要求已报名人数不超过新容量，避免容量小于已报名人数。
-- 建表脚本中的报名联合唯一索引 `(course_id, student_id)` 防止重复报名，外键及 CHECK 约束约束引用、状态与容量。实际保障依赖数据库已正确建立这些约束。
+## 核心技术亮点
 
-关键代码：`EnrollmentServiceImpl`、`CourseMapper`、`EnrollmentMapper`；原有 `EnrollmentTransactionTest` 覆盖报名插入失败与退课删除失败的事务回滚。项目没有容量并发压测或吞吐量指标，条件更新机制不等同于性能验证。
+### 报名与退课的一致性
 
-### Redis 部门缓存
+假设一门课只剩一个名额，两个请求都可能在查询时看到余量。在[课程 Mapper](tlias-web-management/src/main/java/org/example/mapper/CourseMapper.java) 中，报名操作将容量判断放进更新语句，只有课程开放且仍有名额时才增加人数。
 
-`DeptServiceImpl` 使用 Cache Aside：先查询部门列表缓存，未命中时查询 MySQL 并写回 JSON，TTL 为 30 分钟；部门新增、修改、删除完成数据库写入后删除缓存。缓存 JSON 损坏或为 `null` 时回源重建。
+```sql
+UPDATE course
+SET enrolled_count = enrolled_count + 1
+WHERE id = #{courseId}
+  AND status = 1
+  AND enrolled_count < capacity;
+```
 
-Redis 读失败时降级查询 MySQL，本次不再尝试写缓存；缓存写入或删除失败只记录日志。原有 `DeptCacheTest` 覆盖命中、回源、坏数据、异常降级及写入后的缓存失效。该方案存在并发读写和删除失败导致的短期不一致，未实现缓存击穿保护。
+- **报名**：更新命中一行后才插入报名记录。[建表脚本](database/dev-schema.sql) 中的联合唯一索引 `(course_id, student_id)` 限制重复报名。若插入失败，事务回滚人数变更。
+- **退课**：按报名记录 ID 定位课程，在人数大于零时减一，再删除对应记录。任一步影响行数异常都会触发回滚。
+- **事务边界**：[报名服务](tlias-web-management/src/main/java/org/example/service/impl/EnrollmentServiceImpl.java) 的两个写操作均使用 `@Transactional(rollbackFor = Exception.class)`，覆盖受检业务异常。调整课程容量时，更新条件还要求新容量不低于当前报名人数。
 
-### 登录安全与失败次数控制
+### Redis 缓存与登录失败限制
 
-- 员工新增时使用 BCrypt 哈希密码，登录按用户名查出员工后使用 `matches` 比对。`Emp.password` 不参与响应序列化和 `toString`，普通员工信息修改不会更新密码。
-- JWT 使用 HS256，令牌有效期 12 小时，由拦截器校验。签名密钥在进程启动时随机生成，后端重启后旧令牌失效。
-- Redis 记录账号失败次数，首次失败开始计时 600 秒，累计 5 次后阻止后续登录，成功登录清除计数。Lua 将 `INCR` 与首次 `EXPIRE` 原子执行，后续失败不会刷新 TTL。
-- 已存在账号按员工 ID 计数，使 MySQL 排序规则下大小写或尾部空格不同的同一账号共享计数；未知账号按去首尾空格并转小写的用户名计数。
-- Redis 读计数、执行脚本或清除计数失败时拒绝登录（Fail Closed）。用户名不存在与密码错误使用统一提示。
+[部门列表](tlias-web-management/src/main/java/org/example/service/impl/DeptServiceImpl.java) 采用 Cache Aside。读请求先查 Redis，未命中时查询 MySQL 并缓存 30 分钟。部门变更后删除缓存。Redis 读取失败时回源数据库，删除失败时旧值可能保留至过期。
 
-Lua 只保证计数与首次设置 TTL 的原子性，检查次数、密码校验、失败自增之间仍有竞争窗口；账号级限制不能替代 IP 限流，也可能被恶意触发锁定。相关测试为 `EmpPasswordSecurityTest`、`LoginLimitTest`、`LoginFailLuaTest`、`LoginLimitIntegrationTest` 和 `TokenInterceptorTest`。
+[登录服务](tlias-web-management/src/main/java/org/example/service/impl/EmpServiceImpl.java) 对已存在的账号按员工 ID 计数。[Lua 脚本](tlias-web-management/src/main/resources/lua/login_fail.lua) 原子执行自增和首次设置 600 秒有效期，后续失败不延长窗口。累计失败 5 次后限制后续登录，成功登录清除计数。Redis 不可用时拒绝登录。
+
+### 身份认证与操作追踪
+
+新增员工时使用 BCrypt 哈希密码，登录时校验哈希并签发 JWT。[拦截器](tlias-web-management/src/main/java/org/example/interceptor/TokenInterceptor.java) 校验签名后将员工 ID 写入 `ThreadLocal`，请求结束时清理。[日志切面](tlias-web-management/src/main/java/org/example/aop/OperationLogAspect.java) 通过 `@Log` 和环绕通知获取操作人、方法、参数、返回值或异常及耗时，写入操作日志表。
 
 ## 目录结构
 
 ```text
-tlias-web-management/          后端模块（名称保留以兼容现有脚本和配置）
-  src/main/java/org/example/  Controller、Service、Mapper、实体与工具类
-  src/main/resources/         应用配置、Mapper XML、登录计数 Lua
-  src/test/java/              原有自动化测试及密码迁移工具
-database/                     开发建表脚本与虚构示例数据
-scripts/                      Windows 后端 / 前端启动脚本
-frontend/                     已构建的前端静态文件
-nginx/                        Nginx 示例配置
-.env.example                  环境变量模板（PowerShell 语法）
+├── tlias-web-management/   Java 后端、Mapper XML、Lua 脚本和自动化测试
+├── frontend-src/           Vue 源码、Vite 配置和依赖锁文件
+├── frontend/               Nginx 部署脚本读取的静态文件
+├── database/               建表脚本和示例数据
+├── nginx/                  Nginx 配置示例
+├── scripts/                Windows 启动脚本
+├── docs/
+│   ├── screenshots/        运行截图
+│   ├── api/                Apifox 测试说明、用例和 Postman 集合
+│   └── development/        环境配置、测试记录和历史开发清单
+└── README.md
 ```
 
-## 本地启动
+## 快速启动
 
-1. 准备 JDK 21、Maven、MySQL 8 和 Redis 7。前端演示另需 Nginx，无须 Node.js 或 npm 构建。
-2. 已有数据库可直接使用；新建空的开发库时，在项目根目录导入：
+准备 JDK 21、Maven、MySQL 8 和 Redis 7，配置 `JAVA_HOME` 和 Maven 的 `PATH`。以下命令从仓库根目录的 PowerShell 执行。
 
-   ```bash
-   mysql -u root -p < database/dev-schema.sql
-   mysql -u root -p tlias < database/dev-sample-data.sql
-   ```
+1. 首次创建开发库时导入 [dev-schema.sql](database/dev-schema.sql)，可选导入 [dev-sample-data.sql](database/dev-sample-data.sql)。已有库请勿重复初始化。
+2. 将 [.env.example](.env.example) 复制为 `.env.local.ps1`，填写数据库连接信息和 `DB_PASSWORD`，确认 Redis 可达。上传头像另需配置 OSS。
+3. 运行后端脚本，默认端口为 `8080`。
 
-   第二条为可选的虚构示例数据。建表脚本依据实体及 Mapper 整理，并非原始数据库备份；若 `tlias` 库已存在，创建数据库会报错，勿通过强制继续执行来导入已有库。示例数据重复导入会产生重复记录。
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start-backend.ps1
+```
 
-3. 复制根目录 `.env.example` 为 `.env.local.ps1`，填写本机配置。后者已被 Git 忽略，请勿提交真实凭据。
+**使用现成页面**。将 Windows 版 Nginx 解压到 `nginx/runtime/`，首次安装时将 [nginx.conf](nginx/nginx.conf) 复制到 `nginx/runtime/conf/nginx.conf`。另开终端执行以下命令，访问 [http://localhost:90](http://localhost:90)。
 
-   | 配置 | 环境变量 |
-   | --- | --- |
-   | MySQL | `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`（必填）；默认地址为 `jdbc:mysql://localhost:3306/tlias`，用户名为 `root` |
-   | Redis | `REDIS_HOST`、`REDIS_PORT`；默认 `localhost:6379`，应用使用 DB 0 |
-   | OSS 上传 | `OSS_ENDPOINT`、`OSS_BUCKET_NAME`、`OSS_REGION`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` |
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start-frontend.ps1
+```
 
-   `.env.example` 使用 PowerShell 赋值语法。OSS AccessKey 由 SDK 直接读取；文件上传需要有效 OSS 配置。Redis 不可用时登录会被拒绝。
+**开发前端**。安装 Node.js 和 npm 后，另开终端运行以下命令，访问 Vite 输出的地址。
 
-4. 确保 MySQL 与 Redis 已启动，在项目根目录执行：
+```powershell
+Set-Location frontend-src
+npm ci
+npm run dev
+```
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\start-backend.ps1
-   ```
-
-   脚本优先使用 PATH 中的 Maven，否则回退到脚本中指定的本机 IDEA Maven 路径；换机器时请将 Maven 加入 PATH。设置 `JAVA_HOME` 指向 JDK 21。脚本将临时目录和 Maven 本地仓库放在项目的 `.dev-temp/` 与 `.m2/repository/`。
-
-5. 如需前端演示，另开窗口运行 `scripts/start-frontend.ps1`，访问 `http://localhost:90`。脚本将静态文件复制到本机 Nginx；换机器需自行安装 Nginx，参考 `nginx/nginx.conf`。前端仍保留教学项目原有展示，本次仅包装后端。后端在终端按 Ctrl+C 退出，Nginx 可在其实例目录执行 `nginx.exe -s quit` 停止。
+在 `frontend-src/` 执行 `npm run build` 会生成 `dist/`。将构建文件同步到根目录的 `frontend/` 后重新运行部署脚本。详细步骤见[运行与测试指南](docs/development/setup-and-testing.md#前端开发与部署)。
 
 ## 测试与验证
 
-原有测试覆盖 Service 校验、异常处理、JWT 拦截器、部门缓存、密码安全、登录限制、报名回滚及员工 / 学员操作。MySQL 集成测试只允许独立测试库：
+- 后端测试覆盖课程校验、报名回滚、缓存、密码安全、登录限制和 JWT 拦截器等。运行 `mvn clean test` 前请配置独立测试库及 Redis，环境不满足时部分用例会跳过。[测试条件与历史记录](docs/development/setup-and-testing.md#测试配置与记录) · [技术限制](docs/development/setup-and-testing.md#技术限制)
+- 本地通过 Nginx 和真实后端验证了登录、分页、主要管理页面的增删改查、违纪扣分、报名与退课、双向名单查询及统计展示。头像上传未做真实 OSS 验证，未开展并发压测。
+- 接口示例与测试场景见 [Apifox 测试资料](docs/api/)，包括登录提取令牌、课程管理、报名关联查询与运营统计。
 
-| 测试库 | 环境变量 | 约束 |
-| --- | --- | --- |
-| 密码测试 | `TLIAS_PWD_TEST_DB_URL`、`TLIAS_PWD_TEST_DB_USERNAME`、`TLIAS_PWD_TEST_DB_PASSWORD` | 库名必须以 `tlias_pwd_test_` 开头 |
-| 事务及其他数据库测试 | `ENROLLMENT_TEST_DB_URL`、`ENROLLMENT_TEST_DB_USERNAME`、`ENROLLMENT_TEST_DB_PASSWORD` | 库名必须以 `tlias_tx_test_` 开头 |
+---
 
-为上述测试准备独立空库，并导入 `dev-schema.sql` 中的表定义（不执行原脚本中的 `CREATE DATABASE tlias` 和 `USE tlias`）。配置示例见 `.env.example`。密码与登录限制集成测试的应用 Redis 连接默认使用 DB 15，可通过 `REDIS_TEST_DATABASE` 覆盖；连接地址使用 `REDIS_HOST`、`REDIS_PORT`。Lua 测试独立使用 `REDIS_TEST_HOST`、`REDIS_TEST_PORT`（默认 `127.0.0.1:6379`），仅操作独立测试 Key，不执行 `FLUSHDB`。
-
-在根目录加载本机环境变量后执行：
-
-```powershell
-. .\.env.local.ps1
-$env:TEMP = Join-Path $PWD '.dev-temp'
-$env:TMP = $env:TEMP
-New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
-$env:MAVEN_OPTS = "-Djava.io.tmpdir=$env:TEMP"
-$repo = Join-Path $PWD '.m2/repository'
-Set-Location tlias-web-management
-mvn "-Dmaven.repo.local=$repo" clean compile
-mvn "-Dmaven.repo.local=$repo" "-DargLine=-Djava.io.tmpdir=$env:TEMP" test
-```
-
-未配置测试库 URL 时，相关数据库集成测试由原有条件注解跳过；Redis 不可用时 Lua 测试通过 Assumptions 跳过。完整密码登录测试仍依赖真实 Redis。跳过测试不代表对应功能验证通过。
-
-历史 README 记录的完整测试结果为 JDK 21、Redis 7.0.15 下 `Tests run: 78, Failures: 0, Errors: 0, Skipped: 0`，该记录不代表本次重新执行结果。
-
-本次验证（2026-12-14）：使用原有 JDK 21.0.12.1、Maven 3.9.16，执行 `clean compile` 和原有 `test`，均为 `BUILD SUCCESS`。Surefire 汇总为：
-
-```text
-Tests run: 74, Failures: 0, Errors: 0, Skipped: 40
-```
-
-实际通过 34 项（含 Spring 上下文启动），40 项数据库集成测试因未配置独立测试库 URL 而跳过；另外 `LoginFailLuaTest` 的 4 项测试因 Redis 不可用，在 `@BeforeAll` 的 Assumptions 检查处跳过，Surefire 将该类计为 0 项，未计入上述 74 项。本机 MySQL、Redis 端口不可达，本次未完成完整集成验证。编译及测试日志分别保存在本机忽略目录 `.dev-temp/eduflow-compile.log`、`.dev-temp/eduflow-test.log`。
-
-## 已知限制
-
-- 个人学习项目，未进行生产部署或性能压测，没有高并发性能、可用性或商业使用结论，也未配置 Docker 和 CI/CD。
-- 未实现注册、找回密码、角色权限管理或 IP 限流。新增员工未提供密码时使用原有默认密码 `123456`；历史明文密码可用原有 `EmpPasswordMigration` 工具迁移，默认 dry-run，显式 `--execute` 才写库并创建备份表。
-- Redis 为单机配置，未配置认证、哨兵或集群；部门缓存非强一致，登录依赖 Redis 可用性，登录次数检查仍存在并发竞争窗口。
-- JWT 签名密钥随重启变化，未实现共享密钥或多实例令牌管理。
-- `EnrollmentException` 为受检异常，现有报名事务通过显式 `rollbackFor = Exception.class` 支持回滚，保留现状。
-
-项目来源：基于 Tlias 教学项目学习与开发。
+基于 Tlias 教学项目学习与开发。仓库当前未提供 LICENSE 文件，第三方依赖和原始素材遵循各自许可。

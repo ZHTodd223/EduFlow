@@ -13,6 +13,7 @@
 | 变量名 | 示例值 | 说明 |
 | --- | --- | --- |
 | `baseUrl` | `http://localhost:8080` | 后端根地址，末尾不要加 `/` |
+| `username`、`password` | 在本地填写 | 开发库测试账号与密码 |
 | `token` | 登录接口提取 | JWT 字符串 |
 | `courseId` | `101` | 一门存在且已有报名的课程 |
 | `emptyCourseId` | `103` | 一门存在但没有报名的课程 |
@@ -27,7 +28,7 @@
 POST {{baseUrl}}/login
 Content-Type: application/json
 
-{"username":"admin","password":"123456"}
+{"username":"{{username}}","password":"{{password}}"}
 ```
 
 在 Apifox 中将“登录”和后续接口放入同一个测试场景，登录步骤添加后置操作“提取变量”：

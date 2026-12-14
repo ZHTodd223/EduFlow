@@ -1,5 +1,12 @@
 .idea/
 .vscode/
+.settings/
+.classpath
+.project
+*.suo
+*.user
+.DS_Store
+Thumbs.db
 *.iml
 **/target/
 **/node_modules/
@@ -17,7 +24,17 @@ application-local.yaml
 node-compile-cache/
 .m2/
 .dev-temp/
+*.tmp
+*.swp
+*.pid
+*.pem
+*.key
+*.p12
+*.jks
+*.local.ps1
+/frontend-backup-*/
 /nginx/runtime/
+# 教学接口原稿含示例个人信息，仅本地保留
 api接口文档.md
 # 本地 AI 助手会话记录，含本机环境信息，不提交
 .workbuddy/
